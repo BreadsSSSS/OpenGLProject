@@ -14,20 +14,117 @@ using namespace std;
 #define NOMINMAX
 #include <windows.h>
 
+bool firstMouse = true;
+float yaw = -90.0f;	//左右转头， 因为 yaw 为 0.0 时方向向量指向右侧，所以我们初始时稍微向左旋转。
+float pitch = 0.0f;//抬头低头
+float lastX = 800.0f / 2.0;
+float lastY = 600.0 / 2.0;
+float fov = 45.0f;//缩放视野
 
+float deltaTime = 0.0f;	// time between current frame and last frame
+float lastFrame = 0.0f;
+
+glm::vec3 cameraFront = glm::vec3(0.0f, 0.0f, -1.0f);
+glm::vec3 cameraUp = glm::vec3(0.0f, 1.0f, 0.0f);
+glm::vec3 worldUp(0.0f, 1.0f, 0.0f);
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) //自定义的窗口大小回调函数
 {
 	glViewport(0, 0, width, height);
 }
 
-void processInput(GLFWwindow* window) //自定义的输入处理函数
+void processInput(GLFWwindow* window, glm::vec3& cameraPos)
 {
-	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)//检测按键
+	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
 	{
-		glfwSetWindowShouldClose(window, true);//关闭窗口
+		glfwSetWindowShouldClose(window, true);
+	}
+
+	float cameraSpeed = 2.5f * deltaTime;
+
+	// 摄像机右方向
+	glm::vec3 cameraRight =
+		glm::normalize(glm::cross(cameraFront, worldUp));
+
+	// 用于计算移动方向
+	glm::vec3 moveDirection(0.0f);
+
+	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+		moveDirection += cameraFront;
+
+	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+		moveDirection -= cameraFront;
+
+	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+		moveDirection -= cameraRight;
+
+	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+		moveDirection += cameraRight;
+
+	// 空格向上，左Ctrl向下
+	if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
+		moveDirection += worldUp;
+
+	if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
+		moveDirection -= worldUp;
+
+	// 防止斜向移动速度变快
+	if (glm::length(moveDirection) > 0.0f)
+	{
+		moveDirection = glm::normalize(moveDirection);
+		cameraPos += moveDirection * cameraSpeed;
 	}
 }
+
+
+void mouse_callback(GLFWwindow* window, double xpos, double ypos)
+{
+	if (firstMouse)
+	{
+		lastX = xpos;
+		lastY = ypos;
+		firstMouse = false;
+	}
+
+	float xoffset = xpos - lastX;
+	float yoffset = lastY - ypos;
+
+	lastX = xpos;
+	lastY = ypos;
+
+	float sensitivity = 0.05f;
+
+	xoffset *= sensitivity;
+	yoffset *= sensitivity;
+
+	yaw += xoffset;
+	pitch += yoffset;
+
+	// 限制上下旋转角度
+	pitch = glm::clamp(pitch, -89.0f, 89.0f);
+
+	// 根据 yaw 和 pitch 重新计算 Front
+	glm::vec3 front;
+
+	front.x = cos(glm::radians(yaw)) *
+		cos(glm::radians(pitch));
+
+	front.y = sin(glm::radians(pitch));
+
+	front.z = sin(glm::radians(yaw)) *
+		cos(glm::radians(pitch));
+
+	cameraFront = glm::normalize(front);
+}
+
+void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
+{
+	fov -= (float)yoffset;
+
+	fov = glm::clamp(fov, 1.0f, 45.0f);
+}
+
+
 
 const char* vertexShaderSource = "#version 330 core\n"//将顶点着色器源码写入字符串
 "layout (location = 0) in vec3 aPos;\n"
@@ -332,7 +429,7 @@ int main() {
 	glm::mat4 view = glm::mat4(1.0f);;//创建观察矩阵
 	view = glm::translate(view, glm::vec3(0, 0, -3.0f));
 	glm::mat4 projection = glm::mat4(1.0f);;//创建投影矩阵
-	projection = glm::perspective(glm::radians(45.0f), 800.0f / 600.0f, 0.1f, 100.0f);//垂直的视野张角，高宽比避免画面被拉伸
+	projection = glm::perspective(glm::radians(75.0f), 800.0f / 600.0f, 0.1f, 100.0f);//垂直的视野张角，高宽比避免画面被拉伸
 
 	glm::vec3 cubePositions[] = {
   glm::vec3(0.0f,  0.0f,  0.0f),
@@ -348,22 +445,56 @@ int main() {
 	};
 
 	glm::vec3 cameraPos = glm::vec3(0.0f, 0.0f, 3.0f);
-	
+
 	glm::vec3 cameraTarget = glm::vec3(0.0f, 0.0f, 0.0f);
 
 	glm::vec3 cameraDirection = glm::normalize(cameraPos - cameraTarget);
+
+	glm::vec3 up = glm::vec3(0, 1, 0);//取一个Y轴来和摄像机朝向的Z轴做平面夹角获得X轴
+	glm::vec3 cameraRight = glm::normalize(glm::cross(up, cameraDirection));//取得右轴，normalize固定长度，取方向不需要长度
+	glm::vec3 cameraUP = glm::cross(cameraDirection, cameraRight);//通过叉积X轴和Z轴垂直的取Y轴
+
+
+	// 注册鼠标移动回调
+	glfwSetCursorPosCallback(window, mouse_callback);
+
+	// 注册鼠标滚轮回调
+	glfwSetScrollCallback(window, scroll_callback);
+
+
+	glfwSetInputMode(window,GLFW_CURSOR,GLFW_CURSOR_DISABLED);//捕捉鼠标并隐藏
 
 
 	glEnable(GL_DEPTH_TEST);//开启Z-buffer缓冲；自动进行深度测试舍弃不必要的像素
 	while (!glfwWindowShouldClose(window))//循环渲染
 	{
-		processInput(window);//处理输入
+		float currentFrame = glfwGetTime();
+		deltaTime = currentFrame - lastFrame;
+		lastFrame = currentFrame;
+
+
+		processInput(window,cameraPos);//处理输入
+
+		//更新观察矩阵
+		view = glm::lookAt(
+			cameraPos,
+			cameraFront + cameraPos,
+			cameraUp
+		);
+
+		//更新投影矩阵
+		projection = glm::perspective(
+			glm::radians(fov),
+			800.0f / 600.0f,
+			0.1f,
+			100.0f
+		);
 
 		glClearColor(0.2f, 0.3f, 0.3f, 1.0f);//设置清空屏幕所用的颜色，这是一个状态设置函数，设置了之后，后续的glClear函数都会使用这个颜色来清空屏幕
 		glClear(GL_COLOR_BUFFER_BIT);//清空屏幕的颜色缓冲区，使用glClearColor设置的颜色来清空
 		ourShader.use();
 		glBindVertexArray(VAO);//调用配置
-		
+
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);//每次渲染前清除深度缓冲
 		//glUseProgram(shaderProgram);//调用着色器程序
 		//glm::mat4 model = glm::mat4(1.0f);//创建模型矩阵
@@ -417,11 +548,16 @@ int main() {
 		transformLoc = glGetUniformLocation(ourShader.ID, "transform");
 		glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(trans));*/
 
+		/*float radius = 10.0f;
+		float camX = sin(glfwGetTime()) * radius;
+		float camZ = cos(glfwGetTime()) * radius;
+
+		view = glm::lookAt(glm::vec3(camX, 0.0, camZ), glm::vec3(0.0, 0.0, 0.0), glm::vec3(0.0, 1.0, 0.0));*/
 
 
-		for (unsigned int i = 0; i < 10; i++) 
+		for(unsigned int i = 0; i < 10; i++)
 		{
-			
+
 			glm::mat4 model = glm::mat4(1.0f);
 			model = glm::translate(model, cubePositions[i]);
 			float angle = 20.0f * i;
@@ -431,10 +567,10 @@ int main() {
 				model = glm::rotate(model, (float)glfwGetTime() * glm::radians(50.0f), glm::vec3(1.0f, 0.3f, 0.5f));
 			}
 			ourShader.setMat4("model", model);
-			
+
 			glDrawArrays(GL_TRIANGLES, 0, 36);
 
-			
+
 		}
 
 		glActiveTexture(GL_TEXTURE0);
