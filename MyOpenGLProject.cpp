@@ -260,7 +260,7 @@ int main() {
 		0.5f,1.0f
 	};
 
-	unsigned int EBO;//元素缓冲对象
+	/*unsigned int EBO;//元素缓冲对象
 	unsigned int VAO;//顶点数组对象
 	unsigned int VBO;//顶点缓冲对象
 	unsigned int VBO2;//顶点缓冲对象2
@@ -355,7 +355,7 @@ int main() {
 	glUseProgram(shaderProgram);
 	//3.绘制物体
 	//someOpenGLFunctionThatDrawsOurTriangle();
-	*/
+
 
 	//glUseProgram(shaderProgram);//调用着色器程序
 	glDeleteShader(vertexShader);//连接完成以后不需要之前的着色器
@@ -368,6 +368,7 @@ int main() {
 	int nrAttributes;
 	glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &nrAttributes);//获取最大顶点属性数量
 	std::cout << "最大顶点属性数量: " << nrAttributes << endl;
+	*/
 
 	/*---------------------------------------------------------------------------------*/
 
@@ -429,7 +430,7 @@ int main() {
 	glm::mat4 view = glm::mat4(1.0f);;//创建观察矩阵
 	view = glm::translate(view, glm::vec3(0, 0, -3.0f));
 	glm::mat4 projection = glm::mat4(1.0f);;//创建投影矩阵
-	projection = glm::perspective(glm::radians(75.0f), 800.0f / 600.0f, 0.1f, 100.0f);//垂直的视野张角，高宽比避免画面被拉伸
+	projection = glm::perspective(glm::radians(45.0f), 800.0f / 600.0f, 0.1f, 100.0f);//垂直的视野张角，高宽比避免画面被拉伸
 
 	glm::vec3 cubePositions[] = {
   glm::vec3(0.0f,  0.0f,  0.0f),
@@ -462,9 +463,41 @@ int main() {
 	glfwSetScrollCallback(window, scroll_callback);
 
 
-	glfwSetInputMode(window,GLFW_CURSOR,GLFW_CURSOR_DISABLED);//捕捉鼠标并隐藏
+	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);//捕捉鼠标并隐藏
 
 
+	/*-------------------------------光照-------------------------------------------------------*/
+	glm::vec3 coral(1.0f, 0.5f, 0.31f);//定义一个珊瑚红颜色
+	glm::vec3 lightColor(1.0f, 1.0f, 1.0f);//光照颜色
+	glm::vec3 toyColor(1.0f, 0.5f, 0.31f);//反射颜色
+	glm::vec3 result = lightColor * toyColor;//反射结果
+
+	Shader lightingShader("include/LearnOpenGL/colors.vs", "include/LearnOpenGL/colors.fs");
+	Shader lightCubeShader("include/LearnOpenGL/light_cube.vs", "include/LearnOpenGL/light_cube.fs");
+
+	unsigned int VBO, cubeVAO;
+	glGenVertexArrays(1, &cubeVAO);
+	glGenBuffers(1, &VBO);
+	glBindBuffer(GL_ARRAY_BUFFER, VBO);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+	glBindVertexArray(cubeVAO);
+	// position attribute
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
+	glEnableVertexAttribArray(0);
+
+
+	// second, configure the light's VAO (VBO stays the same; the vertices are the same for the light object which is also a 3D cube)
+	unsigned int lightCubeVAO;
+	glGenVertexArrays(1, &lightCubeVAO);
+	glBindVertexArray(lightCubeVAO);
+	// we only need to bind to the VBO (to link it with glVertexAttribPointer), no need to fill it; the VBO's data already contains all we need (it's already bound, but we do it again for educational purposes)
+	glBindBuffer(GL_ARRAY_BUFFER, VBO);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
+	glEnableVertexAttribArray(0);
+
+	glm::vec3 lightPos(1.2f, 1.0f, 1.0f);
+
+	/*---------------------------------循环渲染----------------------------------------------------------*/
 	glEnable(GL_DEPTH_TEST);//开启Z-buffer缓冲；自动进行深度测试舍弃不必要的像素
 	while (!glfwWindowShouldClose(window))//循环渲染
 	{
@@ -473,10 +506,38 @@ int main() {
 		lastFrame = currentFrame;
 
 
-		processInput(window,cameraPos);//处理输入
+		processInput(window, cameraPos);//处理输入
+		// 1. 先清屏（颜色 + 深度）
+		glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+		// 2. 每帧更新 view / projection
+		view = glm::lookAt(cameraPos, cameraPos + cameraFront, cameraUp);
+		projection = glm::perspective(glm::radians(fov), 800.0f / 600.0f, 0.1f, 100.0f);
+
+		lightingShader.use();
+		lightingShader.setVec3("objectColor", 1.0f, 0.5f, 0.31f);
+		lightingShader.setVec3("lightColor", 1.0f, 1.0f, 1.0f);
+		lightingShader.setMat4("projection", projection);
+		lightingShader.setMat4("view", view);
+		glm::mat4 model = glm::mat4(1.0f);//创建模型矩阵
+		lightingShader.setMat4("model", model);
+		glBindVertexArray(cubeVAO);
+		glDrawArrays(GL_TRIANGLES, 0, 36);
+
+
+
+		lightCubeShader.use();
+		lightCubeShader.setMat4("projection", projection);
+		lightCubeShader.setMat4("view", view);
+		model = glm::mat4(1.0f);
+		model = glm::translate(model, lightPos);
+		model = glm::scale(model, glm::vec3(0.2f)); // a smaller cube
+		lightCubeShader.setMat4("model", model);
+		glBindVertexArray(lightCubeVAO);
+		glDrawArrays(GL_TRIANGLES, 0, 36);
 		//更新观察矩阵
-		view = glm::lookAt(
+		/*view = glm::lookAt(
 			cameraPos,
 			cameraFront + cameraPos,
 			cameraUp
@@ -494,8 +555,9 @@ int main() {
 		glClear(GL_COLOR_BUFFER_BIT);//清空屏幕的颜色缓冲区，使用glClearColor设置的颜色来清空
 		ourShader.use();
 		glBindVertexArray(VAO);//调用配置
+		*/
 
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);//每次渲染前清除深度缓冲
+		//glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);//每次渲染前清除深度缓冲
 		//glUseProgram(shaderProgram);//调用着色器程序
 		//glm::mat4 model = glm::mat4(1.0f);//创建模型矩阵
 		//model = glm::rotate(model, glm::radians(-45.0f), glm::vec3(1.0f, 0.0f, 0.0f));//旋转弧度，绕X轴旋转
@@ -518,8 +580,8 @@ int main() {
 		glUniformMatrix4fv(viewLoc, 1, GL_FALSE, &view[0][0]);*/
 
 
-		ourShader.setMat4("view", view);
-		ourShader.setMat4("projection", projection);
+		//ourShader.setMat4("view", view);
+		//ourShader.setMat4("projection", projection);
 
 		//glm::vec4 vec(1.0f, 0.0f, 0.0f, 1.0f);
 		//平移
@@ -555,7 +617,7 @@ int main() {
 		view = glm::lookAt(glm::vec3(camX, 0.0, camZ), glm::vec3(0.0, 0.0, 0.0), glm::vec3(0.0, 1.0, 0.0));*/
 
 
-		for(unsigned int i = 0; i < 10; i++)
+		/*for (unsigned int i = 0; i < 10; i++)
 		{
 
 			glm::mat4 model = glm::mat4(1.0f);
@@ -578,7 +640,7 @@ int main() {
 
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, texture2);//绑定纹理目标
-		//glBindTexture(GL_TEXTURE_2D, texture);
+		//glBindTexture(GL_TEXTURE_2D, texture);*/
 
 		//glDrawArrays(GL_TRIANGLES,0,3);//绘图
 		//glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);//绘制图形，使用索引缓冲对象绘制两个三角形组成的矩形
@@ -588,10 +650,16 @@ int main() {
 		//glBindVertexArray(VAO2);//调用配置
 		//glDrawArrays(GL_TRIANGLES, 0, 3);//绘图
 
+		
+
 		glfwSwapBuffers(window);//缓冲区交换，在渲染循环中，先绘制到后台缓冲区，然后交换到前台显示
 		glfwPollEvents();//检查有没有触发什么事件（键盘输入、鼠标移动等）
 
 	}
+
+	glDeleteVertexArrays(1, &cubeVAO);
+	glDeleteVertexArrays(1, &lightCubeVAO);
+	glDeleteBuffers(1, &VBO);
 
 	glfwTerminate();//终止GLFW
 	return 0;
