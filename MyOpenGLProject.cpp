@@ -62,7 +62,7 @@ void processInput(GLFWwindow* window, glm::vec3& cameraPos)
 		glfwSetWindowShouldClose(window, true);
 	}
 
-	float cameraSpeed = 2.5f * deltaTime;
+	float cameraSpeed = 7.5f * deltaTime;
 
 	// 摄像机右方向
 	glm::vec3 cameraRight =
