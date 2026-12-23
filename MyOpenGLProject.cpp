@@ -601,7 +601,12 @@ int main() {
 		lightingShader.use();
 		//lightingShader.setVec3("light.direction", -0.2f, -1.0f, -0.3f);	//改成太阳光（平行光）
 		lightingShader.setFloat("light.constant", 1.0f);//设置光线远了以后光照变弱
-		lightingShader.setVec3("light.position", lightPos);
+		//lightingShader.setVec3("light.position", lightPos);
+		lightingShader.setVec3("light.position", cameraPos);//手电筒
+		lightingShader.setVec3("light.direction", cameraFront);//手电筒
+		lightingShader.setFloat("light.cutOff", glm::cos(glm::radians(12.5f)));//这是聚光灯（Spotlight）的参数，设置的是聚光灯的照射范围边界。
+		lightingShader.setFloat("light.outerCutOff", glm::cos(glm::radians(17.5f)));//外环平滑过渡角度
+
 		lightingShader.setFloat("light.linear", 0.09f);
 		lightingShader.setFloat("light.quadratic", 0.032f);
 		lightingShader.setInt("material.diffuse", 0);
@@ -624,6 +629,15 @@ int main() {
 		//model = glm::rotate(model, (float)glfwGetTime(), glm::vec3(0.5f, 1.0f, 0.0f));
 		lightingShader.setMat4("model", model);
 
+		lightingShader.setVec3("light.ambient",
+			glm::vec3(0.03f, 0.03f, 0.03f));
+
+		lightingShader.setVec3("light.diffuse",
+			glm::vec3(0.8f, 0.8f, 0.8f));
+
+		lightingShader.setVec3("light.specular",
+			glm::vec3(1.0f, 1.0f, 1.0f));
+
 		
 
 		//glm::vec3 lightColor;//随时间改变反射光
@@ -645,7 +659,7 @@ int main() {
 		glBindTexture(GL_TEXTURE_2D, specularMap);
 
 		glBindVertexArray(cubeVAO);
-		glDrawArrays(GL_TRIANGLES, 0, 36);
+		//glDrawArrays(GL_TRIANGLES, 0, 36);
 
 		for (unsigned int i = 0; i < 10; i++)
 		{
@@ -810,6 +824,7 @@ int main() {
 	glDeleteVertexArrays(1, &cubeVAO);
 	glDeleteVertexArrays(1, &lightCubeVAO);
 	glDeleteBuffers(1, &VBO);
+
 
 	glfwTerminate();//终止GLFW
 	return 0;

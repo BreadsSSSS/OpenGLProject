@@ -33,6 +33,8 @@ struct Light {
     float constant;//常数
     float linear;//一次项
     float quadratic;//二次项
+    float cutOff;//切光角,给手电筒用的角度
+    float outerCutOff;//外环，让边缘平滑过渡
 };
 
 uniform Light light;
@@ -40,29 +42,39 @@ uniform float texScale;
 
 void main()
 {
+    vec3 lightDir = normalize(light.position - FragPos);
     vec2 uv = TexCoord * texScale;
+
     vec3 texColor  = vec3(texture(material.diffuse,  uv));
     vec3 specColor = vec3(texture(material.specular, uv));
+
+    vec3 ambient = light.ambient * texColor;
+
+    //设置手电筒（聚光）外的不可见度
+    float theta = dot(lightDir,normalize(-light.direction));
+    float epsilon = light.cutOff - light.outerCutOff;
+    float intensity = clamp((theta - light.outerCutOff) / epsilon, 0.0, 1.0);
+
     // ambient环境光
     //float ambientStrength = 0.1;
     //float specularStrength = 0.5;//镜面强度
     //vec3 ambient = lightColor* 0.1 * material.ambient;
     //vec3 ambient  = light.ambient * material.ambient;
     //vec3 ambient = light.ambient * vec3(texture(material.diffuse, TexCoord));
-    vec3 ambient = light.ambient * texColor;
+    
     
   	
     // diffuse 漫反射
     vec3 norm = normalize(Normal);//法向量
     //vec3 lightDir = normalize(lightPos - FragPos);
     //vec3 lightDir = normalize(-light.direction);
-    vec3 lightDir = normalize(light.position - FragPos);
+    
     float diff = max(dot(norm, lightDir), 0.0);
     //vec3 diffuse = diff * lightColor;
     //vec3 diffuse = lightColor*(diff*material.diffuse);
     //vec3 diffuse  = light.diffuse * (diff * material.diffuse);
     //vec3 diffuse  = light.diffuse * diff *vec3(texture(material.diffuse,TexCoord));
-    vec3 diffuse = light.diffuse * diff * texColor;
+    vec3 diffuse = light.diffuse * diff * texColor * intensity;
 
     //镜面反射
     vec3 viewDir = normalize(viewPos-FragPos);
@@ -72,7 +84,7 @@ void main()
     //vec3 specular = lightColor * (spec * material.specular);//镜面反射颜色
     //vec3 specular = light.specular * (spec * material.specular);
     //vec3 specular = light.specular * spec * vec3(texture(material.specular, TexCoord));
-     vec3 specular = light.specular * spec * specColor;
+     vec3 specular = light.specular * spec * specColor * intensity;
 
 
     float dist = length(light.position - FragPos);
@@ -84,4 +96,8 @@ void main()
     //vec3 result = (ambient + diffuse + specular) * objectColor;
     vec3 result = (ambient + diffuse + specular);
     FragColor = vec4(result, 1.0);
+
+    //vec3 result = (ambient + diffuse + specular) * objectColor;
+    //vec3 result = (ambient + diffuse + specular);
+    //FragColor = vec4(result, 1.0);
 } 
